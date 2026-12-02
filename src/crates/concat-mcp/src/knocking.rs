@@ -69,6 +69,7 @@ impl Knocking {
                 return Ok(());
             }
             if Instant::now() >= give_up {
+                knock::withdraw(&self.knock);
                 return Err(ApiError::failed(
                     "Concat is open, but nobody has let this agent in yet: ask the person to click Allow on the banner in the Concat window (or to turn on Settings > Automation). Then call again.",
                 ));
@@ -113,8 +114,9 @@ impl Backend for Knocking {
     }
 
     fn finish(&mut self) {
-        if let Some(settled) = self.settled.as_mut() {
-            settled.finish();
+        match self.settled.as_mut() {
+            Some(settled) => settled.finish(),
+            None => knock::withdraw(&self.knock),
         }
     }
 }

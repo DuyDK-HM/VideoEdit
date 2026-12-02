@@ -371,6 +371,8 @@
   "knock.allow": "Allow",
   "knock.asks": "An AI agent wants to work with you on what is open here. It will edit the project on screen as you watch, and you can pause it or undo its edits.",
   "knock.asksLive": "An AI agent asks to edit the project on screen with you. Scripts are already served; this lets them reach what is open here.",
+  "knock.failed": "Could not start serving scripts, so the agent is still waiting: see Settings > Automation.",
+  "knock.notLocal": "Scripts are set to be served beyond this machine (Settings > Automation), so an agent is not let in from here. Set the address back to 127.0.0.1 first.",
   "knock.notNow": "Not now",
   "lib.exportAudio": "Simpan Audio Sebagai",
   "lib.fonts": "Font",

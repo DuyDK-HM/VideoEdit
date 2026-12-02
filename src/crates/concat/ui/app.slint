@@ -973,6 +973,22 @@ export component App inherits Window {
         }
     }
 
+    // Fork: the Agent panel floats over the editor's top right; like the
+    // notices, only its own card takes events. Under the sheets and dialogs,
+    // which it would otherwise sit on.
+    AgentPanel {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+    }
+    KnockBanner {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+    }
+
     // Declared last, and that is load-bearing: Slint paints siblings in
     // declaration order, so a modal placed above the workspace in the file is
     // painted *under* it on screen — open, correct, and completely hidden.
@@ -1234,21 +1250,6 @@ export component App inherits Window {
         gone(token) => { root.toast-gone(token); }
         // The same action as Settings › About's, by the same callback.
         show-log => { root.settings-show-log(); }
-    }
-
-    // Fork: the Agent panel floats over the editor's top right; like the
-    // notices, only its own card takes events.
-    AgentPanel {
-        x: 0;
-        y: 0;
-        width: root.width;
-        height: root.height;
-    }
-    KnockBanner {
-        x: 0;
-        y: 0;
-        width: root.width;
-        height: root.height;
     }
 
     // Over the workspace and both sheets, under the menus. A tooltip has to

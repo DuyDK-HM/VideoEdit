@@ -316,7 +316,7 @@ impl<T: Send + 'static> Job<T> {
     /// Runs on the event loop.
     fn land(self) {
         let mut job = Some(self);
-        let mut outcome = None;
+        let mut replied = false;
         Shell::with(|shell, app| {
             let Some(this) = job.take() else { return };
             let result = {
@@ -345,7 +345,12 @@ impl<T: Send + 'static> Job<T> {
                     (this.body)(&mut studio)
                 }
             };
-            if this.publish && result.is_ok() {
+            let landed = result.is_ok();
+            // The caller hears first: a slow publish must not push the
+            // answer past its patience, or a retry would land twice.
+            let _ = this.reply.send(result);
+            replied = true;
+            if this.publish && landed {
                 shell.studio.borrow().publish(&app, &shell.models);
                 // Fork: the clips it touched lose their mark once it has
                 // been seen.
@@ -362,19 +367,11 @@ impl<T: Send + 'static> Job<T> {
             if this.publish {
                 crate::panes::agent::publish(&shell.studio.borrow(), &app);
             }
-            outcome = Some((result, this.reply));
         });
-        // The receiver gone means the caller stopped waiting; nobody is
-        // left to tell. No shell at all means the window is going.
-        match (outcome, job) {
-            (Some((result, reply)), _) => {
-                let _ = reply.send(result);
-            }
-            (None, Some(this)) => {
-                let _ = this.reply.send(Err(closing()));
-            }
-            // Handed to a timer to look again.
-            (None, None) => {}
+        // No shell at all means the window is going. A job handed to a
+        // timer to look again is neither here nor answered.
+        if !replied && let Some(this) = job {
+            let _ = this.reply.send(Err(closing()));
         }
     }
 }

@@ -294,5 +294,13 @@
   "knock.notNow": {
     "en": "Not now",
     "vi": "Để sau"
+  },
+  "knock.failed": {
+    "en": "Could not start serving scripts, so the agent is still waiting: see Settings > Automation.",
+    "vi": "Không bật được Automation nên agent vẫn đang chờ: xem Settings > Automation."
+  },
+  "knock.notLocal": {
+    "en": "Scripts are set to be served beyond this machine (Settings > Automation), so an agent is not let in from here. Set the address back to 127.0.0.1 first.",
+    "vi": "Automation đang để nghe ra ngoài máy (Settings > Automation), nên không cho agent vào từ đây. Hãy đặt lại địa chỉ 127.0.0.1 trước."
   }
 }

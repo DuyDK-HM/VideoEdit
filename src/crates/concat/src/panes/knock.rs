@@ -17,8 +17,9 @@ use concat_server::knock;
 use slint::ComponentHandle;
 
 use crate::host::Shell;
+use crate::i18n::t;
 use crate::panes::Msg;
-use crate::panes::settings::SettingsMsg;
+use crate::panes::settings::{SettingsMsg, is_loopback, split_listen};
 use crate::studio::Studio;
 use crate::ui::{App, ForkKnock};
 
@@ -34,16 +35,28 @@ pub fn wire(app: &App) {
         Shell::with(|shell, app| {
             {
                 let mut studio = shell.studio.borrow_mut();
-                log::info!("agent: let in by the person");
-                if !studio.prefs.server.enabled {
-                    studio.handle(Msg::Settings(SettingsMsg::ServerEnabledChanged(true)));
+                // Letting one agent in never opens this machine to the
+                // network: a server set to listen beyond it stays as it is.
+                if !is_loopback(&split_listen(&studio.prefs.server.listen).0) {
+                    studio.notify(&t("knock.notLocal"), true);
+                } else {
+                    log::info!("agent: let in by the person");
+                    // Asked again even when the switch is already on: a
+                    // server that failed to start (a port taken) tries again.
+                    if studio.host.server.is_none() {
+                        studio.handle(Msg::Settings(SettingsMsg::ServerEnabledChanged(true)));
+                    }
+                    if !studio.prefs.server.live {
+                        studio.handle(Msg::Settings(SettingsMsg::ServerLiveChanged(true)));
+                    }
+                    if studio.host.server.is_some() {
+                        // The agent connects once the listing is there; the
+                        // knock has done its work.
+                        knock::remove(&path_of(&studio));
+                    } else {
+                        studio.notify(&t("knock.failed"), true);
+                    }
                 }
-                if !studio.prefs.server.live {
-                    studio.handle(Msg::Settings(SettingsMsg::ServerLiveChanged(true)));
-                }
-                // The agent connects once the listing is there; the knock
-                // has done its work.
-                knock::remove(&path_of(&studio));
             }
             app.global::<ForkKnock>().set_asking(false);
             shell.studio.borrow().publish(&app, &shell.models);
@@ -69,7 +82,10 @@ pub fn wire(app: &App) {
 /// not reach the project on screen yet.
 fn look(studio: &Studio, app: &App) {
     let banner = app.global::<ForkKnock>();
-    let waiting = knock::read(&path_of(studio)).is_some_and(|knock| knock.answer.is_none());
+    // A knock older than an agent waits is one nobody waits on any more:
+    // an agent that gave up, or one from before a restart.
+    let waiting = knock::read(&path_of(studio))
+        .is_some_and(|knock| knock.answer.is_none() && knock::fresh(&knock));
     let serving = studio.host.server.is_some();
     let live = studio.host.live.load(Ordering::Relaxed);
     let asking = waiting && !(serving && live);

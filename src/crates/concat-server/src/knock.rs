@@ -25,6 +25,10 @@ const VERSION: u32 = 1;
 /// What the window answered "Not now" with.
 pub const DECLINED: &str = "declined";
 
+/// How long a knock is worth answering: a little past how long an agent
+/// waits on one.
+pub const FRESH: std::time::Duration = std::time::Duration::from_secs(70);
+
 /// The knock: who asked, when, and the window's answer once it has one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Knock {
@@ -75,6 +79,23 @@ pub fn read(path: &Path) -> Option<Knock> {
         .filter(|knock| knock.version == VERSION)
 }
 
+/// Whether `knock` is recent enough that an agent may still be waiting.
+pub fn fresh(knock: &Knock) -> bool {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.as_millis() as u64)
+        .unwrap_or(0);
+    now.saturating_sub(knock.asked) < FRESH.as_millis() as u64
+}
+
+/// Takes the knock away when this process wrote it: an agent that stops
+/// waiting, or ends, leaves nothing behind for the window to ask about.
+pub fn withdraw(path: &Path) {
+    if read(path).is_some_and(|knock| knock.pid == std::process::id()) {
+        remove(path);
+    }
+}
+
 /// The person said "Not now".
 pub fn decline(path: &Path) -> Result<(), String> {
     let Some(mut knock) = read(path) else {
@@ -114,6 +135,27 @@ mod tests {
         assert_eq!(read(&path), None);
         // Declining what is not there is nothing.
         decline(&path).expect("nothing to decline");
+    }
+
+    #[test]
+    fn a_knock_goes_stale_and_only_its_writer_withdraws_it() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let path = path_in(scratch.path());
+        ask(&path).expect("asks");
+        assert!(fresh(&read(&path).expect("there")));
+        let old = Knock {
+            version: VERSION,
+            pid: std::process::id().wrapping_add(1),
+            asked: 1,
+            answer: None,
+        };
+        assert!(!fresh(&old));
+        write(&path, &old).expect("written");
+        withdraw(&path);
+        assert!(read(&path).is_some(), "another process's knock stays");
+        ask(&path).expect("asks");
+        withdraw(&path);
+        assert_eq!(read(&path), None);
     }
 
     #[test]

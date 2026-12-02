@@ -371,6 +371,8 @@
   "knock.allow": "Cho phép",
   "knock.asks": "Một AI agent muốn cùng làm với bạn trên project đang mở. Nó sẽ sửa ngay trên màn hình để bạn xem, bạn có thể tạm dừng hoặc undo các thao tác của nó.",
   "knock.asksLive": "Một AI agent xin sửa project đang mở cùng bạn. Automation đã bật; cho phép thì agent mới đụng được project trên màn hình.",
+  "knock.failed": "Không bật được Automation nên agent vẫn đang chờ: xem Settings > Automation.",
+  "knock.notLocal": "Automation đang để nghe ra ngoài máy (Settings > Automation), nên không cho agent vào từ đây. Hãy đặt lại địa chỉ 127.0.0.1 trước.",
   "knock.notNow": "Để sau",
   "lib.exportAudio": "Lưu âm thanh thành",
   "lib.fonts": "Phông chữ",

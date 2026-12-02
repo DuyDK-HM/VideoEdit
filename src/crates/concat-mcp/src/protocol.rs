@@ -456,7 +456,11 @@ impl Server {
                 if let Some(structured) = outcome.structured {
                     result["structuredContent"] = structured;
                 }
-                crate::feedback::attach(name, &mut result, backend);
+                // A cancelled call's answer is dropped: its notes would be
+                // lost with it, so they wait for the next.
+                if !cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                    crate::feedback::attach(name, &mut result, backend);
+                }
                 success(id, result, params)
             }
             Ok(None) => failure(

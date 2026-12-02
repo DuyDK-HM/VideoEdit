@@ -13,7 +13,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use concat_api::notes::Note;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -30,6 +30,13 @@ const SHOWN: usize = 100;
 /// The most of the person's notes shown under the box.
 const NOTES_SHOWN: usize = 4;
 
+/// What a drawn list showed: the log's generation, and how many notes
+/// there were and how many were handed over.
+type Shown = (u64, (usize, usize));
+
+/// How often an open panel is redrawn with nothing new, for the ages.
+const AGES: Duration = Duration::from_secs(15);
+
 thread_local! {
     /// Refreshes the open panel once a second.
     static TICK: slint::Timer = slint::Timer::default();
@@ -37,6 +44,8 @@ thread_local! {
     static SEEN: Cell<u64> = const { Cell::new(0) };
     /// The panel opened by itself once already this session.
     static OPENED: Cell<bool> = const { Cell::new(false) };
+    /// When the list was last drawn, and what it showed.
+    static DRAWN: Cell<(Instant, Shown)> = Cell::new((Instant::now(), (0, (0, 0))));
 }
 
 /// Connects the panel's callbacks; once, as the window starts.
@@ -78,13 +87,48 @@ pub fn wire(app: &App) {
     });
     TICK.with(|tick| {
         tick.start(slint::TimerMode::Repeated, Duration::from_secs(1), || {
-            Shell::with(|shell, app| {
-                if app.global::<ForkAgent>().get_open() {
-                    publish(&shell.studio.borrow(), &app);
-                }
-            });
+            Shell::with(|shell, app| tick_once(&shell.studio.borrow(), &app));
         });
     });
+}
+
+/// Once a second: the pill follows the server and the pause whether or not
+/// the panel is open, and an open panel is redrawn when its list or notes
+/// changed, or every [`AGES`] for the "12 s ago". Redrawing only then keeps
+/// a row from being replaced under a click.
+fn tick_once(studio: &Studio, app: &App) {
+    let panel = app.global::<ForkAgent>();
+    let available = studio.host.server.is_some();
+    if panel.get_available() != available {
+        panel.set_available(available);
+    }
+    let paused = studio.host.desk.paused.load(Ordering::Relaxed);
+    if panel.get_paused() != paused {
+        panel.set_paused(paused);
+    }
+    if !panel.get_open() {
+        return;
+    }
+    let state = (studio.agent_log.generation, delivered(studio));
+    let due = DRAWN.with(|drawn| {
+        let (at, was) = drawn.get();
+        was != state || at.elapsed() >= AGES
+    });
+    if due {
+        publish(studio, app);
+    }
+}
+
+/// How many of the person's notes there are, and how many were handed over.
+fn delivered(studio: &Studio) -> (usize, usize) {
+    let book = studio
+        .host
+        .desk
+        .notes
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let all: Vec<_> = book.all().collect();
+    (all.len(), all.iter().filter(|(_, handed)| *handed).count())
 }
 
 /// Sets the panel from the studio: after an agent's call, and on the
@@ -136,6 +180,7 @@ pub fn publish(studio: &Studio, app: &App) {
             .collect()
     };
     panel.set_notes(ModelRc::from(Rc::new(VecModel::from(notes))));
+    DRAWN.set((Instant::now(), (log.generation, delivered(studio))));
 }
 
 /// Selects the clips the `index`th entry (newest first) touched that are
