@@ -1,0 +1,25 @@
+format = 2
+
+# Fork: noise reduction for the picture (`concat.denoise` is the voice's).
+[effect]
+id = "concat.video-denoise"
+name = "Denoise"
+version = 1
+kind = "effect"
+category = "Basic"
+order = 14
+intensity = "strength"
+aliases = ["denoise-video", "video-denoise"]
+description = "Smooths the grain of footage shot in low light, keeping its edges."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 40
+step = 1
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
