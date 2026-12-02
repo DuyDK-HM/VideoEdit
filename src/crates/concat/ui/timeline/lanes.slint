@@ -584,8 +584,11 @@ component Clip inherits Rectangle {
         width: parent.width;
         height: parent.height;
         border-radius: Theme.r-sm;
-        border-width: touch.lifted ? 3px : root.item.selected ? 2px : 1px;
-        border-color: root.item.selected || touch.lifted ? Theme.accent : root.mark;
+        // Fork: a clip an agent just changed is ringed for a moment.
+        border-width: touch.lifted ? 3px : root.item.selected || root.item.agent-touched ? 2px : 1px;
+        border-color: root.item.agent-touched ? #f2a93b
+            : root.item.selected || touch.lifted ? Theme.accent : root.mark;
+        animate border-color { duration: 300ms; }
         // Picked up by a hold: it rises off the lane until it is let go.
         drop-shadow-blur: touch.lifted ? 10px : 0px;
         drop-shadow-offset-y: touch.lifted ? 3px : 0px;

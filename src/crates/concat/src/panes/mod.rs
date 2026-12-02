@@ -34,6 +34,10 @@ pub mod project;
 pub mod relink;
 /// Fork: colour scopes of the paused frame.
 pub mod scopes;
+/// Fork: the Agent panel - an agent's work on the project on screen.
+pub mod agent;
+/// Fork: the banner asking whether to let a knocking agent in.
+pub mod knock;
 pub mod settings;
 pub mod sounds;
 pub mod speech;

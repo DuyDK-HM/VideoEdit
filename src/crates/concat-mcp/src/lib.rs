@@ -18,6 +18,10 @@
 //! when it does not.
 
 pub mod backend;
+// Fork: the person's notes, passed on with every result.
+pub mod feedback;
+// Fork: asking a window that runs but does not serve to let the agent in.
+pub mod knocking;
 pub mod protocol;
 pub mod schema;
 pub mod summary;

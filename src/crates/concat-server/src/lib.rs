@@ -42,6 +42,8 @@
 
 pub mod client;
 pub mod discovery;
+// Fork: an agent asking the window to let it in.
+pub mod knock;
 mod hub;
 pub mod json;
 pub mod throttle;

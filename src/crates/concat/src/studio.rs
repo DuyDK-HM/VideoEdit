@@ -1125,6 +1125,9 @@ pub struct Studio {
     /// How many edits scripts have made to the project on screen since it
     /// opened; see [`Studio::note_script_edit`].
     pub script_edits: u32,
+    /// Fork: what an agent did to the project on screen; see
+    /// `crate::agent_log`.
+    pub agent_log: crate::agent_log::AgentLog,
     pub toast: ToastState,
 
     // ── the launch screen ──
@@ -2075,7 +2078,7 @@ fn patch_words(patch: &ClipPatch) -> String {
 /// place it - where, how many, how much - and for a batch the kinds inside
 /// it, counted. Never its words: a title's text, a clip's or a timeline's
 /// name stay out of the log.
-fn command_words(command: &Command) -> String {
+pub(crate) fn command_words(command: &Command) -> String {
     let kind = command_kind(command);
     match command {
         Command::Batch { commands } => match commands.as_slice() {
@@ -3143,6 +3146,7 @@ impl Studio {
             menu_token: 0,
             activity_burst: None,
             script_edits: 0,
+            agent_log: crate::agent_log::AgentLog::default(),
             toast: ToastState::default(),
             on_start: true,
             start,

@@ -74,12 +74,19 @@ impl Listing {
 /// was there in one step: written beside it and renamed over it, so a
 /// reader sees the old file or the new one and never half of either.
 pub fn write(path: &Path, listing: &Listing) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(listing)
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    write_private(path, &text)
+}
+
+/// Writes `text` to `path` whole or not at all, readable by this user
+/// alone. Fork: shared with `crate::knock`.
+pub(crate) fn write_private(path: &Path, text: &str) -> Result<(), String> {
     let could_not =
         |error: &dyn std::fmt::Display| format!("could not write {}: {error}", path.display());
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| could_not(&error))?;
     }
-    let text = serde_json::to_string_pretty(listing).map_err(|error| could_not(&error))?;
     let staging = path.with_extension(format!("json.{}", std::process::id()));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);

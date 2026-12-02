@@ -80,10 +80,17 @@ pub fn open(mode: Mode) -> Result<Box<dyn Backend>, String> {
         Mode::Window => Ok(Box::new(Window::find()?)),
         Mode::Auto => match Window::find() {
             Ok(window) => Ok(Box::new(window)),
-            Err(why) => {
-                eprintln!("concat mcp: working headless: {why}");
-                Ok(Box::new(Headless::start()?))
-            }
+            // Fork: a window that runs but does not serve is asked to.
+            Err(why) => match crate::knocking::Knocking::if_window_runs() {
+                Some(knocking) => {
+                    eprintln!("concat mcp: {why}; asking the window to let this agent in");
+                    Ok(Box::new(knocking))
+                }
+                None => {
+                    eprintln!("concat mcp: working headless: {why}");
+                    Ok(Box::new(Headless::start()?))
+                }
+            },
         },
     }
 }

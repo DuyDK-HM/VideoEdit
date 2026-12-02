@@ -28,11 +28,15 @@
 //! once and the job reports through the [`EventSink`] the API was made
 //! with, from that thread, which is why the sink must be `Send + Sync`.
 
+// Fork: whose steps top the window's history in live mode.
+pub mod agent_steps;
 #[cfg(feature = "schema")]
 mod contract;
 pub mod fork;
 mod job;
 pub mod message;
+// Fork: notes the person at the window leaves for the agent.
+pub mod notes;
 #[cfg(test)]
 mod project_close_tests;
 pub mod rpc;
@@ -268,6 +272,12 @@ pub trait WindowLink: Send + Sync {
 
     /// Saves the project as the window's own save does.
     fn save(&self, path: &str) -> Result<(), ApiError>;
+
+    /// Fork: the notes the person left for the agent and not handed over
+    /// yet, oldest first, now counted as handed over; see [`notes`].
+    fn take_notes(&self) -> Vec<notes::Note> {
+        Vec::new()
+    }
 }
 
 /// A session to read from: one of the API's own, or a copy of the
@@ -436,6 +446,8 @@ impl Api {
     pub fn share_window(&mut self, window: Arc<dyn WindowLink>) {
         self.window = Some(window);
         self.add_capability("project.live");
+        // Fork: `feedback.read` has something behind it.
+        self.add_capability("agent.feedback");
     }
 
     /// The window, when `path` is the project it has open and lets
@@ -603,6 +615,13 @@ impl Api {
             Request::ProjectUnpack { file } => view(self.unpack(&file)?),
             Request::SyncPush { path } => Ok(Reply::Pushed(self.push(&path)?)),
             Request::SyncPull { id } => view(self.pull(id.as_deref())?),
+            Request::FeedbackRead => Ok(Reply::Notes(notes::Notes {
+                notes: self
+                    .window
+                    .as_ref()
+                    .map(|window| window.take_notes())
+                    .unwrap_or_default(),
+            })),
         }
     }
 

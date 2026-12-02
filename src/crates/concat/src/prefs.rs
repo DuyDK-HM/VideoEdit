@@ -380,7 +380,9 @@ pub struct ServerPrefs {
     /// server only allows on loopback.
     pub token: String,
     /// Let a caller edit the project on screen, through the window (#337).
-    /// Off, it edits projects of its own only.
+    /// Off, it edits projects of its own only. Fork: on unless turned off -
+    /// a server is only ever on because the person allowed it, and working
+    /// alongside them on what is on screen is what they allowed it for.
     pub live: bool,
 }
 
@@ -390,7 +392,7 @@ impl Default for ServerPrefs {
             enabled: false,
             listen: DEFAULT_LISTEN.to_owned(),
             token: String::new(),
-            live: false,
+            live: true,
         }
     }
 }

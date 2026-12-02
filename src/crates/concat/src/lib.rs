@@ -44,6 +44,8 @@ mod i18n;
 #[cfg(target_os = "ios")]
 mod ios;
 mod keymap;
+// Fork: what an agent did to the project on screen.
+mod agent_log;
 mod live;
 mod meters;
 mod motion_tiles;
@@ -2394,6 +2396,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // The notice says when it has gone, which is what lets a failure stand
     // against a confirmation until it has been seen. Nothing on screen
     // changes, so nothing is published.
+    // Fork: the Agent panel's pause, notes and list, and the banner that
+    // lets a knocking agent in.
+    panes::agent::wire(&app);
+    panes::knock::wire(&app);
     app.on_toast_gone(|token| {
         Shell::with(|shell, _app| shell.studio.borrow_mut().toast.gone(token));
     });

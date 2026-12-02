@@ -108,6 +108,8 @@ export struct ClipData {
     /// The transition on the cut into this clip is the one selected:
     /// picked on its own, with the clip itself unselected.
     transition-selected: bool,
+    /// Fork: an agent just changed this clip; marked for a moment.
+    agent-touched: bool,
     /// at least one video effect is live: draws the `fx` chip in the header
     fx: bool,
     /// Seconds of transition on the cut into this clip; zero for none. The

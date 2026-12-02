@@ -81,6 +81,7 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         "captions.transcribe" => of::<crate::fork::Cues>(generator),
         "project.pack" => of::<crate::fork::Packed>(generator),
         "sync.push" => of::<crate::fork::Pushed>(generator),
+        "feedback.read" => of::<crate::notes::Notes>(generator),
         "project.close" | "project.save" | "export.cancel" => of::<Done>(generator),
         "project.list" => of::<Vec<ProjectInfo>>(generator),
         "project.document" => json!({

@@ -325,6 +325,14 @@ pub enum Request {
         #[serde(default)]
         id: Option<String>,
     },
+
+    /// Fork: the notes the person at the Concat window wrote for the agent
+    /// and not handed over before, oldest first; each is handed over once.
+    /// Empty when no window lends its project. The MCP server reads this
+    /// after every tool call and passes the notes on with that call's
+    /// result.
+    #[serde(rename = "feedback.read")]
+    FeedbackRead,
 }
 
 /// One template slot and the file that takes it.
@@ -423,6 +431,8 @@ pub enum Reply {
     Packed(crate::fork::Packed),
     /// [`Request::SyncPush`].
     Pushed(crate::fork::Pushed),
+    /// [`Request::FeedbackRead`].
+    Notes(crate::notes::Notes),
     /// Methods with nothing to say beyond having worked.
     Done(Done),
 }

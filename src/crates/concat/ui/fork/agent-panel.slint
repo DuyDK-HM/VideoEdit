@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Concat fork contributors
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Glyph, Icon } from "../icons.slint";
+import { Button } from "../primitives/modal.slint";
+import { Switch } from "../inspector/controls.slint";
+
+// Fork: working alongside an agent on the project on screen. What it did,
+// newest first - a click goes to the clips it touched - a pause that turns
+// its edits down, and notes for it, handed over with its next call.
+// Set from Rust (panes/agent.rs); floats over the editor and takes events
+// only on its own card, so covering the window costs the window nothing.
+
+export struct AgentEntryData {
+    words: string,
+    /// Why it was turned down; empty when it landed.
+    why: string,
+    /// "12 s ago".
+    ago: string,
+    /// It touched clips still on the timeline, so a click can go there.
+    clickable: bool,
+}
+
+export struct AgentNoteData {
+    text: string,
+    delivered: bool,
+}
+
+export global ForkAgent {
+    /// The window serves scripts, so an agent can be at work.
+    in property <bool> available;
+    in-out property <bool> open;
+    in property <bool> paused;
+    /// Newest first.
+    in property <[AgentEntryData]> entries;
+    /// The last few notes, newest first.
+    in property <[AgentNoteData]> notes;
+    /// Something happened since the panel was last open.
+    in property <bool> unseen;
+
+    callback toggled();
+    callback pause-toggled();
+    callback entry-clicked(index: int);
+    callback note-sent(text: string, with-time: bool, with-clips: bool);
+}
+
+export component AgentPanel inherits Rectangle {
+    /// Where the card's top right corner sits.
+    in property <length> top: 56px;
+    in property <length> right: 12px;
+
+    property <length> card-width: 320px;
+    property <bool> with-time: true;
+    property <bool> with-clips: true;
+
+    if ForkAgent.available && !ForkAgent.open: pill := Rectangle {
+        x: root.width - self.width - root.right;
+        y: root.top;
+        width: label.preferred-width + 34px;
+        height: 26px;
+        border-radius: 13px;
+        background: pill-touch.has-hover ? Theme.field-hover : Theme.raised;
+        border-width: 1px;
+        border-color: ForkAgent.paused ? Theme.accent : Theme.line-strong;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000040;
+
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 6px;
+            alignment: center;
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 3.5px;
+                background: ForkAgent.paused ? Theme.accent
+                    : ForkAgent.unseen ? Theme.accent : Theme.fg-dim;
+            }
+            label := Text {
+                text: ForkAgent.paused ? I18n.t("agent.pausedShort") : I18n.t("agent.title");
+                color: Theme.fg;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+            }
+        }
+
+        pill-touch := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            mouse-cursor: pointer;
+            clicked => { ForkAgent.toggled(); }
+        }
+    }
+
+    if ForkAgent.open: card := Rectangle {
+        x: root.width - root.card-width - root.right;
+        y: root.top;
+        width: root.card-width;
+        height: min(460px, root.height - root.top - 12px);
+        border-radius: Theme.r-lg;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000060;
+        clip: true;
+
+        // The card keeps its clicks from the editor under it.
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            // ── header ──
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: I18n.t("agent.title");
+                    color: Theme.fg;
+                    font-size: Theme.fs-lg;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    label: ForkAgent.paused ? I18n.t("agent.resume") : I18n.t("agent.pause");
+                    glyph: ForkAgent.paused ? Glyph.play : Glyph.pause;
+                    primary: ForkAgent.paused;
+                    ghost: !ForkAgent.paused;
+                    clicked => { ForkAgent.pause-toggled(); }
+                }
+                Button {
+                    glyph: Glyph.close;
+                    square: true;
+                    ghost: true;
+                    clicked => { ForkAgent.toggled(); }
+                }
+            }
+
+            if ForkAgent.paused: Text {
+                text: I18n.t("agent.paused");
+                color: Theme.accent;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+
+            // ── activity ──
+            Text {
+                text: I18n.t("agent.activity");
+                color: Theme.fg-dim;
+                font-size: Theme.fs-xs;
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 120px;
+                border-radius: Theme.r-sm;
+                background: Theme.well;
+
+                if ForkAgent.entries.length == 0: Text {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: I18n.t("agent.empty");
+                    color: Theme.fg-dim;
+                    font-size: Theme.fs-sm;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-height: list.preferred-height;
+                    list := VerticalLayout {
+                        padding: 4px;
+                        spacing: 2px;
+                        for entry[index] in ForkAgent.entries: Rectangle {
+                            height: row.preferred-height;
+                            border-radius: Theme.r-xs;
+                            background: entry.clickable && row-touch.has-hover ? Theme.field-hover : transparent;
+
+                            row := HorizontalLayout {
+                                padding: 4px;
+                                spacing: 6px;
+                                Rectangle {
+                                    width: 6px;
+                                    height: 6px;
+                                    y: 7px;
+                                    border-radius: 3px;
+                                    background: entry.why == "" ? #3fb950 : #e5534b;
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: entry.words;
+                                        color: Theme.fg;
+                                        font-size: Theme.fs-sm;
+                                        wrap: word-wrap;
+                                    }
+                                    if entry.why != "": Text {
+                                        text: entry.why;
+                                        color: Theme.fg-muted;
+                                        font-size: Theme.fs-xs;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                Text {
+                                    text: entry.ago;
+                                    color: Theme.fg-dim;
+                                    font-size: Theme.fs-xs;
+                                }
+                            }
+
+                            row-touch := TouchArea {
+                                width: parent.width;
+                                height: parent.height;
+                                enabled: entry.clickable;
+                                mouse-cursor: entry.clickable ? pointer : default;
+                                clicked => { ForkAgent.entry-clicked(index); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── a note for the agent ──
+            Text {
+                text: I18n.t("agent.noteTitle");
+                color: Theme.fg-dim;
+                font-size: Theme.fs-xs;
+            }
+            Rectangle {
+                height: 64px;
+                border-radius: Theme.r-sm;
+                border-width: 1px;
+                border-color: note.has-focus ? Theme.accent : Theme.line-strong;
+                background: Theme.field;
+
+                if note.text == "": Text {
+                    x: 8px;
+                    y: 6px;
+                    text: I18n.t("agent.notePlaceholder");
+                    color: Theme.fg-dim;
+                    font-size: Theme.fs-sm;
+                }
+                note := TextInput {
+                    x: 8px;
+                    y: 6px;
+                    width: parent.width - 16px;
+                    height: parent.height - 12px;
+                    single-line: false;
+                    wrap: word-wrap;
+                    color: Theme.fg;
+                    font-size: Theme.fs-sm;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.on-accent;
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Switch {
+                    checked <=> root.with-time;
+                }
+                Text {
+                    text: I18n.t("agent.attachTime");
+                    color: Theme.fg-muted;
+                    font-size: Theme.fs-xs;
+                    vertical-alignment: center;
+                }
+                Switch {
+                    checked <=> root.with-clips;
+                }
+                Text {
+                    text: I18n.t("agent.attachClips");
+                    color: Theme.fg-muted;
+                    font-size: Theme.fs-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    label: I18n.t("agent.send");
+                    primary: true;
+                    enabled: note.text != "";
+                    clicked => {
+                        ForkAgent.note-sent(note.text, root.with-time, root.with-clips);
+                        note.text = "";
+                    }
+                }
+            }
+
+            for sent in ForkAgent.notes: HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: sent.text;
+                    color: Theme.fg-muted;
+                    font-size: Theme.fs-xs;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: sent.delivered ? I18n.t("agent.delivered") : I18n.t("agent.waiting");
+                    color: sent.delivered ? #3fb950 : Theme.fg-dim;
+                    font-size: Theme.fs-xs;
+                }
+            }
+        }
+    }
+}
+
+// Fork: an agent knocked - `concat --mcp` found this window running but not
+// serving. The person lets it in or turns it away (panes/knock.rs).
+export global ForkKnock {
+    in property <bool> asking;
+    /// Serving already: only the live switch is off.
+    in property <bool> live-only;
+    callback allowed();
+    callback declined();
+}
+
+export component KnockBanner inherits Rectangle {
+    if ForkKnock.asking: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 12px;
+        width: min(560px, root.width - 24px);
+        height: row.preferred-height;
+        border-radius: Theme.r-lg;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000060;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        row := HorizontalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Icon {
+                glyph: Glyph.sparkle;
+                size: 18px;
+                tint: Theme.accent;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: ForkKnock.live-only ? I18n.t("knock.asksLive") : I18n.t("knock.asks");
+                color: Theme.fg;
+                font-size: Theme.fs;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Button {
+                label: I18n.t("knock.notNow");
+                ghost: true;
+                clicked => { ForkKnock.declined(); }
+            }
+            Button {
+                label: I18n.t("knock.allow");
+                primary: true;
+                clicked => { ForkKnock.allowed(); }
+            }
+        }
+    }
+}

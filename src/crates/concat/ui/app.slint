@@ -109,6 +109,8 @@ import {
 
 // Fork: the colour scopes' global, set from Rust (panes/scopes.rs).
 import { ForkScopes } from "fork/scopes.slint";
+// Fork: the Agent panel, set from Rust (panes/agent.rs).
+import { AgentEntryData, AgentNoteData, AgentPanel, ForkAgent, ForkKnock, KnockBanner } from "fork/agent-panel.slint";
 // Re-exported so main.rs can reach the globals and the struct.
 import {
     KeyEditor,
@@ -119,6 +121,10 @@ import { SpeedRamp } from "inspector/speed-ramp.slint";
 
 export {
     ForkScopes,
+    ForkAgent,
+    ForkKnock,
+    AgentEntryData,
+    AgentNoteData,
     Curves,
     Fmt,
     Focus,
@@ -1228,6 +1234,21 @@ export component App inherits Window {
         gone(token) => { root.toast-gone(token); }
         // The same action as Settings › About's, by the same callback.
         show-log => { root.settings-show-log(); }
+    }
+
+    // Fork: the Agent panel floats over the editor's top right; like the
+    // notices, only its own card takes events.
+    AgentPanel {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+    }
+    KnockBanner {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
     }
 
     // Over the workspace and both sheets, under the menus. A tooltip has to

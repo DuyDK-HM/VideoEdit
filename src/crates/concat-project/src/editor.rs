@@ -49,6 +49,11 @@ pub struct Editor {
     /// the front in constant time, where a Vec would shuffle the whole stack.
     undo: VecDeque<Snapshot>,
     redo: Vec<Project>,
+    /// Fork: every undo step ever recorded, counted up and never down - so
+    /// a caller can tell an edit that became a step from one that did not
+    /// (a no-op, a view-state change, a fold into a gesture), which the
+    /// stack's length cannot once the depth cap evicts as it pushes.
+    recorded: u64,
 }
 
 impl Editor {
@@ -64,6 +69,7 @@ impl Editor {
             mint: IdMint::default(),
             undo: VecDeque::new(),
             redo: Vec::new(),
+            recorded: 0,
         }
     }
 
@@ -79,6 +85,7 @@ impl Editor {
             mint,
             undo: VecDeque::new(),
             redo: Vec::new(),
+            recorded: 0,
         })
     }
 
@@ -93,6 +100,7 @@ impl Editor {
             mint,
             undo: VecDeque::new(),
             redo: Vec::new(),
+            recorded: 0,
         }
     }
 
@@ -225,6 +233,7 @@ impl Editor {
             if self.undo.len() > UNDO_DEPTH {
                 self.undo.pop_front();
             }
+            self.recorded += 1;
         }
         self.redo.clear();
         Ok(outcome)
@@ -349,6 +358,11 @@ impl Editor {
             }
             None => false,
         }
+    }
+
+    /// Fork: how many undo steps were ever recorded; see `recorded`.
+    pub fn steps_recorded(&self) -> u64 {
+        self.recorded
     }
 
     /// Whether [`Editor::undo`] would do anything - what the UI's undo

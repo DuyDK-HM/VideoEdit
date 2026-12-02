@@ -458,7 +458,7 @@ impl SettingsPane {
             SettingsMsg::ServerLiveChanged(on) => {
                 studio.prefs.server.live = on;
                 studio.prefs.save(&studio.host.dirs);
-                studio.host.live.store(on, Ordering::Relaxed);
+                studio.host.live.store(live_allowed(&studio.prefs.server), Ordering::Relaxed);
             }
             SettingsMsg::ServerHostEdited(text) => {
                 let (_, port) = split_listen(&studio.prefs.server.listen);
@@ -799,7 +799,8 @@ impl SettingsPane {
         let open_projects = studio.host.open_projects.clone();
         let dirs = studio.host.dirs.clone();
         let live = studio.host.live.clone();
-        live.store(studio.prefs.server.live, Ordering::Relaxed);
+        let desk = studio.host.desk.clone();
+        live.store(live_allowed(&studio.prefs.server), Ordering::Relaxed);
         let prefs = &studio.prefs.server;
         if !prefs.enabled {
             return;
@@ -834,7 +835,7 @@ impl SettingsPane {
                     let mut api = concat_api::Api::new(events)?;
                     api.share_exporter(exporter);
                     api.share_open_projects(open_projects);
-                    api.share_window(Arc::new(crate::live::Live::new(live)));
+                    api.share_window(Arc::new(crate::live::Live::new(live, desk)));
                     Ok(api)
                 })
             });
@@ -1335,6 +1336,14 @@ pub fn is_loopback(host: &str) -> bool {
         || host
             .parse::<std::net::IpAddr>()
             .is_ok_and(|address| address.is_loopback())
+}
+
+/// Fork: whether the project on screen is lent to scripts - the switch,
+/// and only while the server listens on this machine alone. A server open
+/// to the network takes requests from other machines; those never reach
+/// the project on screen.
+fn live_allowed(prefs: &prefs::ServerPrefs) -> bool {
+    prefs.live && is_loopback(&split_listen(&prefs.listen).0)
 }
 
 pub fn split_listen(listen: &str) -> (String, u16) {

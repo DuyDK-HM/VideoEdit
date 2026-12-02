@@ -210,5 +210,89 @@
   "sounds.libraryHint": {
     "en": "Click a sound to hear it, + to add it at the playhead, or drag it onto the timeline.",
     "vi": "Nhấp vào âm thanh để nghe, nhấn + để thêm tại đầu phát, hoặc kéo lên timeline."
+  },
+  "agent.title": {
+    "en": "Agent",
+    "vi": "Agent"
+  },
+  "agent.pausedShort": {
+    "en": "Agent paused",
+    "vi": "Agent đang dừng"
+  },
+  "agent.pause": {
+    "en": "Pause",
+    "vi": "Tạm dừng"
+  },
+  "agent.resume": {
+    "en": "Resume",
+    "vi": "Cho tiếp tục"
+  },
+  "agent.paused": {
+    "en": "Paused: the agent's changes to this project are turned down until you resume.",
+    "vi": "Đang tạm dừng: mọi thay đổi của agent trên project này bị từ chối cho tới khi bạn cho tiếp tục."
+  },
+  "agent.activity": {
+    "en": "What the agent did",
+    "vi": "Agent đã làm gì"
+  },
+  "agent.empty": {
+    "en": "Nothing yet. What an agent does to this project shows here; click a line to go to its clips.",
+    "vi": "Chưa có gì. Thao tác của agent trên project này sẽ hiện ở đây; bấm vào một dòng để tới clip đó."
+  },
+  "agent.noteTitle": {
+    "en": "A note for the agent",
+    "vi": "Nhắn cho agent"
+  },
+  "agent.notePlaceholder": {
+    "en": "e.g. make this cut tighter",
+    "vi": "vd. cắt đoạn này gọn hơn"
+  },
+  "agent.attachTime": {
+    "en": "Playhead",
+    "vi": "Playhead"
+  },
+  "agent.attachClips": {
+    "en": "Selected clips",
+    "vi": "Clip đang chọn"
+  },
+  "agent.send": {
+    "en": "Send",
+    "vi": "Gửi"
+  },
+  "agent.waiting": {
+    "en": "waiting",
+    "vi": "đang chờ"
+  },
+  "agent.delivered": {
+    "en": "delivered",
+    "vi": "đã nhận"
+  },
+  "agent.justNow": {
+    "en": "just now",
+    "vi": "vừa xong"
+  },
+  "agent.secondsAgo": {
+    "en": "{0} s ago",
+    "vi": "{0} giây trước"
+  },
+  "agent.minutesAgo": {
+    "en": "{0} min ago",
+    "vi": "{0} phút trước"
+  },
+  "knock.asks": {
+    "en": "An AI agent wants to work with you on what is open here. It will edit the project on screen as you watch, and you can pause it or undo its edits.",
+    "vi": "Một AI agent muốn cùng làm với bạn trên project đang mở. Nó sẽ sửa ngay trên màn hình để bạn xem, bạn có thể tạm dừng hoặc undo các thao tác của nó."
+  },
+  "knock.asksLive": {
+    "en": "An AI agent asks to edit the project on screen with you. Scripts are already served; this lets them reach what is open here.",
+    "vi": "Một AI agent xin sửa project đang mở cùng bạn. Automation đã bật; cho phép thì agent mới đụng được project trên màn hình."
+  },
+  "knock.allow": {
+    "en": "Allow",
+    "vi": "Cho phép"
+  },
+  "knock.notNow": {
+    "en": "Not now",
+    "vi": "Để sau"
   }
 }

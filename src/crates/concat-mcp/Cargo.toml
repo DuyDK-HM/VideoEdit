@@ -13,6 +13,8 @@ concat-api = { workspace = true, features = ["schema"] }
 # The window's server, reached as a client, and the file that says where
 # it is.
 concat-server.workspace = true
+# Fork: the window's presence lock (concat_host::lock), to knock on it.
+concat-host.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

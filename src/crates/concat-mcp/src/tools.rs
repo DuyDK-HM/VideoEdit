@@ -540,6 +540,14 @@ pub fn catalogue() -> Vec<Tool> {
             Raw,
         )
         .destroying(),
+        // Fork: notes the person at the window left for the agent.
+        method(
+            crate::feedback::TOOL,
+            "Read the person's notes",
+            "Returns the notes the person at the Concat window wrote for you and you have not seen yet, oldest first, each with the playhead time and the clips selected when they attached them. Notes also arrive on their own with the result of your next call of any tool; call this when you are waiting - say, after being told the person paused you - to see whether they said anything. Empty unless the window lends its project (`agent.feedback` among `concat_version`'s capabilities).",
+            "feedback.read",
+            Raw,
+        ),
         Tool {
             name: "preview_frame",
             title: "Preview a frame",
@@ -1189,6 +1197,7 @@ mod tests {
             ("export_status", json!({ "job": "j1" })),
             ("export_wait", json!({ "job": "j1", "timeoutSeconds": 5 })),
             ("export_cancel", json!({ "job": "j1" })),
+            ("feedback_read", json!({})),
             (
                 "preview_frame",
                 json!({ "path": "/tmp/Cut", "time": 1.5, "width": 320, "height": 180 }),

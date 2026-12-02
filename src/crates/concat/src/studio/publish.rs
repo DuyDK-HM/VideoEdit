@@ -280,6 +280,12 @@ impl Studio {
                         start: clip.start as f32,
                         duration: clip.duration as f32,
                         selected: self.selection.iter().any(|id| id == &clip.id),
+                        // Fork: an agent just changed it.
+                        agent_touched: self
+                            .agent_log
+                            .flashing(std::time::Instant::now())
+                            .iter()
+                            .any(|id| id == &clip.id),
                         transition_selected: self
                             .selected_transition()
                             .is_some_and(|picked| picked.id == clip.id),

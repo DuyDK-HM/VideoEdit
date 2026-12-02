@@ -33,10 +33,20 @@ Mọi tính năng mới nằm trong menu **File** của Concat.
 
 ## Dùng qua AI agent (MCP)
 - Build bằng `run.bat` một lần, rồi đăng ký: `claude mcp add concat -- F:\programfiles\VideoEdit\mcp.bat`. `mcp.bat` nạp `vendor\env.cmd`, nên agent có đủ FFmpeg, yt-dlp, sidecar và token sync.
-- Ngoài các tool gốc (xem `docs/MCP.md`), có thêm tool cho từng tính năng của fork: `media_download`, `media_merge`, `captions_transcribe` (trả về phụ đề đã đặt đúng chỗ clip; agent gọi tiếp `captions_add` để đưa lên timeline), `project_pack`, `project_unpack`, `sync_push`, `sync_pull`.
+- Ngoài các tool gốc (xem `docs/MCP.md`), có thêm tool cho từng tính năng của fork: `media_download`, `media_merge`, `captions_transcribe` (trả về phụ đề đã đặt đúng chỗ clip; agent gọi tiếp `captions_add` để đưa lên timeline), `project_pack`, `project_unpack`, `sync_push`, `sync_pull`, `feedback_read` (đọc note người dùng nhắn từ panel Agent).
 - Các tool này chạy xong mới trả kết quả. Tải video hoặc làm phụ đề có thể mất vài phút.
-- Khi app đang mở và bật Settings > Automation, agent làm việc qua app. Project đang mở trên màn hình thì agent không mở được, giống bản gốc.
 - Bám theo vật và scopes chưa có tool, vì chúng cần chọn trên màn hình.
+
+## Làm cùng agent trên project đang mở (live mode)
+- **Kết nối:** để app mở rồi cho agent chạy. Nếu Settings > Automation đang tắt, agent sẽ "gõ cửa" và app hiện banner ở trên cùng. Bấm **Cho phép** thì app bật Automation và live edit. Bấm **Để sau** thì agent chạy headless như trước và không đụng được project trên màn hình. Agent chờ bạn trả lời tối đa 60 s ở lần gọi đầu tiên.
+- **Sửa trực tiếp:** mọi lệnh agent gửi tới project đang mở đều chạy ngay trong window. Edit hiện ngay trên timeline và preview, và nằm chung undo history với bạn: Ctrl+Z bỏ được edit của agent. Muốn tắt thì vào Settings > Automation, tắt "Let scripts edit the project that's open".
+- **Không giẫm lên thao tác của bạn:** khi bạn đang kéo clip, edit của agent chờ bạn thả ra (tối đa 8 s, quá thì agent được báo `Busy` để thử lại). `edit_undo` của agent chỉ gỡ bước của chính nó. Nếu bạn đã sửa gì sau đó thì agent bị từ chối.
+- **Panel Agent** (nút "Agent" ở góc trên bên phải, tự mở lần đầu agent sửa):
+  - Danh sách việc agent đã làm. Chấm xanh là đã sửa, chấm đỏ là bị từ chối và có ghi lý do. Bấm một dòng để chọn clip đó và đưa playhead tới. Clip agent vừa sửa có viền cam trong 1,5 s.
+  - **Tạm dừng / Cho tiếp tục:** khi dừng, mọi thay đổi của agent trên project đang mở bị từ chối. Lệnh đọc vẫn chạy, và project chạy nền của agent không bị ảnh hưởng.
+  - **Nhắn cho agent:** gõ note, có thể gắn thời điểm playhead và clip đang chọn, rồi bấm Gửi. Agent nhận note kèm kết quả của tool kế tiếp nó gọi, hoặc khi nó gọi `feedback_read`. Bên dưới ô nhắn hiện "đang chờ" hoặc "đã nhận".
+- Agent `project_close` project đang mở thì bị từ chối, vì window giữ và lưu project đó. Đổi tên cũng phải làm trong window.
+- Bảo mật: server chỉ nghe trên loopback và có token. Nếu đổi địa chỉ listen ra ngoài máy thì live edit tự tắt. Chương trình nào chạy cùng user Windows cũng đọc được token trong `automation.json` (giống bản gốc), nên chỉ bật Automation trên máy của mình.
 
 ## Server `rr`
 - Deploy hoặc cập nhật: `powershell -ExecutionPolicy Bypass -File server\deploy.ps1`. Thêm `-Sounds <thư mục thu_vien_am>` để dựng lại thư viện âm thanh.

@@ -442,7 +442,7 @@ impl Server {
         };
         let wants_progress = params.pointer("/_meta/progressToken").is_some();
         let context = Context {
-            backend,
+            backend: &mut *backend,
             cancelled,
             progress: wants_progress.then_some(&report as &dyn Fn(f64, f64, String)),
         };
@@ -456,6 +456,7 @@ impl Server {
                 if let Some(structured) = outcome.structured {
                     result["structuredContent"] = structured;
                 }
+                crate::feedback::attach(name, &mut result, backend);
                 success(id, result, params)
             }
             Ok(None) => failure(

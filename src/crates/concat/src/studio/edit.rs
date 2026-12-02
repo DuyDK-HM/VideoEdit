@@ -453,6 +453,24 @@ impl Studio {
         }
     }
 
+    /// Fork: the document's change count, for telling a script's steps on
+    /// top of the history from the person's (`concat_api::agent_steps`).
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Fork: whether a script's edit can land now without spoiling the
+    /// person's: no drag in flight, no gesture previewed on the echo.
+    /// Landing on either would drop the person's half-made change, so a
+    /// script's edit waits for them (`crate::live`). A held inspector
+    /// commit - a title being typed, which holds until the field loses
+    /// focus - does not count: `try_apply` lands it first, so nothing typed
+    /// is lost, and a field left focused would otherwise hold every script
+    /// off for good.
+    pub(crate) fn agent_may_land(&self) -> bool {
+        matches!(self.gesture, Gesture::None) && (self.echo.is_none() || self.commit_pending)
+    }
+
     /// [`Studio::apply`] as one move of an inspector gesture: the same
     /// bookkeeping, but the editor folds it into the gesture's undo step
     /// and the coalescing window stays open for the next move.

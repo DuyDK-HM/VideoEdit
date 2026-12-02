@@ -67,6 +67,14 @@ pub struct Host {
     /// Whether scripts may edit the project on screen: the Automation
     /// page's second switch, read by the server's thread at every call.
     pub live: Arc<AtomicBool>,
+    /// Fork: the person's side of working with an agent - the pause, and
+    /// the notes left for it - shared with the server's thread.
+    pub desk: Arc<crate::live::Desk>,
+    /// Fork: held while this window runs, so an agent knows there is a
+    /// window to knock on (`concat_server::knock`). A second window finds
+    /// it taken and goes without. Never read: holding it is the point.
+    #[allow(dead_code)]
+    pub presence: Option<concat_host::lock::ProjectLock>,
 }
 
 impl Host {
@@ -77,6 +85,11 @@ impl Host {
     pub fn start(gpu: Option<Gpu>) -> Result<Host, String> {
         let dirs = AppDirs::locate()?;
         let _ = std::fs::create_dir_all(&dirs.config);
+        let presence = {
+            let folder = concat_server::knock::presence_in(&dirs.config);
+            let _ = std::fs::create_dir_all(&folder);
+            concat_host::lock::ProjectLock::acquire(&folder, "window").ok()
+        };
         let host = Host {
             titles: Arc::new(concat_host::Titles::new(&dirs)),
             cutouts: Arc::new(concat_host::Cutouts::new(&dirs.data)),
@@ -96,6 +109,8 @@ impl Host {
             server: None,
             open_projects: concat_api::OpenProjects::default(),
             live: Arc::new(AtomicBool::new(false)),
+            desk: Arc::default(),
+            presence,
         };
         // Every effect's pipeline, compiled while the window opens rather
         // than at the first frame each effect draws.

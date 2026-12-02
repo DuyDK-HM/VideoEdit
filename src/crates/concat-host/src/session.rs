@@ -258,6 +258,12 @@ impl Session {
         self.editor.project()
     }
 
+    /// Fork: undo steps ever recorded; see
+    /// `concat_project::Editor::steps_recorded`.
+    pub fn steps_recorded(&self) -> u64 {
+        self.editor.steps_recorded()
+    }
+
     /// Whether there is something to undo.
     pub fn can_undo(&self) -> bool {
         self.editor.can_undo()
