@@ -623,28 +623,33 @@ fn pq_signal(nits: f32) -> f32 {
     return pow((PQ_C1 + PQ_C2 * y) / (1.0 + PQ_C3 * y), PQ_M2);
 }
 
-// BT.2390's EETF from a 1000-nit master to SDR white (203 nits), on the
-// brightest channel, the colour scaled with it.
+// Fork: ITU-R BT.2446 Method A from a 1000-nit master to SDR, on the
+// brightest channel, the colour scaled with it. It puts HDR reference white
+// (203 nits) near 69 % of the SDR signal and rolls the highlights above it
+// smoothly up to white. Upstream used BT.2390's EETF to 203 nits, which
+// lands reference white at full white: bright walls, white cloth and lace
+// were flattened into white (18 % of an indoor iPhone frame clipped, where
+// this clips under 1 %, close to what CapCut gives). Measured 2026-12-02.
 fn to_sdr(nits: vec3<f32>) -> vec3<f32> {
     let peak = max(nits.r, max(nits.g, nits.b));
     if (peak <= 0.0) {
         return nits;
     }
-    let master = pq_signal(1000.0);
-    let e1 = pq_signal(peak) / master;
-    let top = pq_signal(203.0) / master;
-    let knee = 1.5 * top - 0.5;
-    var e2 = e1;
-    if (e1 > knee) {
-        let t = (min(e1, 1.0) - knee) / (1.0 - knee);
-        let t2 = t * t;
-        let t3 = t2 * t;
-        e2 = (2.0 * t3 - 3.0 * t2 + 1.0) * knee
-            + (t3 - 2.0 * t2 + t) * (1.0 - knee)
-            + (-2.0 * t3 + 3.0 * t2) * top;
+    let master = 1000.0;
+    let rho_hdr = 1.0 + 32.0 * pow(master / 10000.0, 1.0 / 2.4);
+    let rho_sdr = 1.0 + 32.0 * pow(100.0 / 10000.0, 1.0 / 2.4);
+    let y = pow(clamp(peak / master, 0.0, 1.0), 1.0 / 2.4);
+    let p = log(1.0 + (rho_hdr - 1.0) * y) / log(rho_hdr);
+    var c = 1.077 * p;
+    if (p >= 0.9909) {
+        c = 0.5 * p + 0.5;
+    } else if (p > 0.7399) {
+        c = -1.1510 * p * p + 2.7811 * p - 0.6302;
     }
-    let mapped = pq_nits(vec3<f32>(e2 * master)).r;
-    return nits * (mapped / peak);
+    let signal = (pow(rho_sdr, c) - 1.0) / (rho_sdr - 1.0);
+    // The SDR signal back to light on a gamma-2.4 screen, 1.0 = 203 nits.
+    let light = pow(clamp(signal, 0.0, 1.0), 2.4) * 203.0;
+    return nits * (light / peak);
 }
 "#;
 
@@ -2216,7 +2221,17 @@ impl WgpuCompositor {
     /// rest is drawn on. What comes back are the draws and quads for the
     /// final render, into whichever target the caller wants.
     fn prepare(&mut self, plan: &FramePlan) -> (Vec<Draw>, Vec<Vertex>) {
-        self.output = plan.output;
+        // Fork: an HDR timeline headed for an SDR file or screen is drawn as
+        // an SDR one. Each HDR clip is conformed to SDR as it uploads, and
+        // the titles, stickers and logos above it keep their full white, the
+        // way CapCut composites. Upstream rolled the finished HDR frame off
+        // instead, which greyed every SDR graphic along with the picture.
+        // Only an HDR delivery keeps the timeline's own light.
+        self.output = if self.deliver_hdr {
+            plan.output
+        } else {
+            concat_core::frame::Signal::Sdr
+        };
         self.see_through = plan.see_through();
         self.used.values_mut().for_each(|used| *used = 0);
         self.composites += 1;

@@ -1404,10 +1404,11 @@ fn deep(width: u32, height: u32, level: f32, signal: concat_core::frame::Signal)
 
 /// An HDR clip is converted into the working space on the GPU as it
 /// uploads, and conformed to the SDR timeline there: HLG's reference white
-/// (75 % of the signal, 203 nits) lands a little under SDR white, where
-/// BT.2390's roll-off leaves room for the highlights above it, grey still;
-/// the master's peak - all of HLG's signal, or 1000 nits of PQ - is SDR
-/// white; black is black.
+/// (75 % of the signal, 203 nits) lands near 69 % of the SDR signal, where
+/// BT.2446 Method A leaves room for the highlights above it (fork; upstream's
+/// BT.2390 put it just under white, and the highlights clipped); the
+/// master's peak - all of HLG's signal, or 1000 nits of PQ - is SDR white;
+/// black is black.
 #[test]
 fn an_hdr_frame_is_conformed_to_sdr_on_the_way_in() {
     use concat_core::frame::Signal;
@@ -1419,7 +1420,7 @@ fn an_hdr_frame_is_conformed_to_sdr_on_the_way_in() {
     };
     let white = drawn(deep(4, 4, 0.75, Signal::Hlg));
     assert!(
-        white.iter().all(|channel| (205..=245).contains(channel))
+        white.iter().all(|channel| (165..=185).contains(channel))
             && white[0].abs_diff(white[1]) <= 2
             && white[1].abs_diff(white[2]) <= 2,
         "HLG reference white came out {white:?}"
@@ -1459,13 +1460,15 @@ fn working(gpu: &mut WgpuCompositor, plan: &FramePlan) -> Vec<[f32; 4]> {
 /// is 1000 nits, 4.93 times SDR white, and its reference white SDR white
 /// itself - where on an SDR timeline the peak is conformed down to white.
 /// The same frame drawn for both is two pictures, kept apart. For the SDR
-/// screen the resolve rolls the HDR timeline off with the maths the SDR
-/// timeline's upload uses, so a lone clip looks the same on either; an SDR
-/// clip's white goes a little under white there, leaving room above it.
+/// screen (fork) the HDR timeline is drawn as an SDR one - each clip
+/// conformed as it uploads - so a lone clip looks the same on either, and an
+/// SDR clip's white stays white: a title over HDR footage is not greyed.
+/// The light above white is kept for an HDR delivery only.
 #[test]
 fn an_hdr_timeline_keeps_the_light_above_white() {
     use concat_core::frame::Signal;
     let Some(mut gpu) = gpu() else { return };
+    gpu.deliver_hdr(true);
     let peak = deep(4, 4, 1.0, Signal::Hlg);
     let hdr = |layers| FramePlan {
         output: Signal::Hlg,
@@ -1492,6 +1495,7 @@ fn an_hdr_timeline_keeps_the_light_above_white() {
         (white[1] - 1.0).abs() < 0.01,
         "HLG reference white: {white:?}"
     );
+    gpu.deliver_hdr(false);
 
     let shown = |gpu: &mut WgpuCompositor, plan: &FramePlan| {
         let out = gpu.render(plan);
@@ -1512,9 +1516,7 @@ fn an_hdr_timeline_keeps_the_light_above_white() {
         &hdr(vec![layer(solid(4, 4, [255, 255, 255, 255]))]),
     );
     assert!(
-        sdr_white
-            .iter()
-            .all(|channel| (225..=240).contains(channel)),
+        sdr_white.iter().all(|channel| *channel >= 252),
         "SDR white on an HDR timeline: {sdr_white:?}"
     );
 }
