@@ -28,6 +28,9 @@ const LOOK: Duration = Duration::from_millis(250);
 /// A knock not yet answered, then whatever the answer made of it.
 pub struct Knocking {
     knock: PathBuf,
+    /// The window's presence lock: once nobody holds it, the window that
+    /// was knocked on is gone and there is nobody left to answer.
+    presence: PathBuf,
     /// The window's server, or headless after "Not now"; none while the
     /// person has not answered.
     settled: Option<Box<dyn Backend>>,
@@ -40,9 +43,11 @@ impl Knocking {
     /// and none when no window does.
     pub fn if_window_runs() -> Option<Knocking> {
         let dirs = AppDirs::locate().ok()?;
-        concat_host::lock::ProjectLock::holder(&knock::presence_in(&dirs.config))?;
+        let presence = knock::presence_in(&dirs.config);
+        concat_host::lock::ProjectLock::holder(&presence)?;
         Some(Knocking {
             knock: knock::path_in(&dirs.config),
+            presence,
             settled: None,
             told: false,
         })
@@ -53,10 +58,23 @@ impl Knocking {
         let asked = knock::ask(&self.knock).map_err(ApiError::failed)?;
         let give_up = Instant::now() + PATIENCE;
         loop {
-            if let Ok(window) = Window::find() {
-                knock::remove(&self.knock);
-                eprintln!("concat mcp: let in; serving through {}", window.describe());
-                self.settled = Some(Box::new(window));
+            let why = match Window::find() {
+                Ok(window) => {
+                    knock::remove(&self.knock);
+                    eprintln!("concat mcp: let in; serving through {}", window.describe());
+                    self.settled = Some(Box::new(window));
+                    return Ok(());
+                }
+                Err(why) => why,
+            };
+            // The window closed since this agent started (or while it
+            // waited): nobody can answer, so work headless as if none ran.
+            if concat_host::lock::ProjectLock::holder(&self.presence).is_none() {
+                knock::withdraw(&self.knock);
+                eprintln!("concat mcp: the window closed; working headless");
+                // Nobody declined: no "declined" note on the next error.
+                self.told = true;
+                self.settled = Some(Box::new(Headless::start().map_err(ApiError::failed)?));
                 return Ok(());
             }
             if let Some(answer) = knock::read(&self.knock)
@@ -70,9 +88,9 @@ impl Knocking {
             }
             if Instant::now() >= give_up {
                 knock::withdraw(&self.knock);
-                return Err(ApiError::failed(
-                    "Concat is open, but nobody has let this agent in yet: ask the person to click Allow on the banner in the Concat window (or to turn on Settings > Automation). Then call again.",
-                ));
+                return Err(ApiError::failed(format!(
+                    "Concat is open, but this agent could not get in: {why}. If the Concat window shows a banner, ask the person to click Allow on it (or to turn on Settings > Automation), then call again. If there is no banner, the reason above is what to fix: a CONCAT_API_ADDRESS or CONCAT_API_TOKEN in this client's MCP config may be out of date.",
+                )));
             }
             std::thread::sleep(LOOK);
         }

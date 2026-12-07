@@ -34,12 +34,12 @@ pub use backend::{Backend, Headless, Mode, Window};
 /// MCP clients show as the server's log; standard output carries nothing
 /// but protocol.
 pub fn run(mode: Mode) -> Result<(), String> {
-    let backend = backend::open(mode)?;
-    eprintln!("concat mcp: serving through {}", backend.describe());
+    // Fork: chosen at the first call, so a window opened after the client
+    // started this server is still found.
     protocol::serve(
         std::io::BufReader::new(std::io::stdin()),
         std::io::stdout(),
-        backend,
+        Box::new(backend::Deferred::new(mode)),
     );
     Ok(())
 }

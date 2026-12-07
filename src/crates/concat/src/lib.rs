@@ -2362,6 +2362,18 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_export_bitrate_changed(on_window!(|state, mbps: f32| {
         state.handle(Msg::Export(ExportMsg::BitrateChanged(mbps)));
     }));
+    app.on_export_resolution_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Export(ExportMsg::ResolutionChanged(index)));
+    }));
+    app.on_export_quality_changed(on_window!(|state, on: bool| {
+        state.handle(Msg::Export(ExportMsg::QualityChanged(on)));
+    }));
+    app.on_export_crf_changed(on_window!(|state, value: f32| {
+        state.handle(Msg::Export(ExportMsg::CrfChanged(value)));
+    }));
+    app.on_export_save_defaults(on_window!(|state| {
+        state.handle(Msg::Export(ExportMsg::SaveDefaults));
+    }));
     app.on_export_again(on_window!(|state| {
         state.handle(Msg::Export(ExportMsg::Again));
     }));

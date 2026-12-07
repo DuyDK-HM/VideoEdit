@@ -95,6 +95,71 @@ pub fn open(mode: Mode) -> Result<Box<dyn Backend>, String> {
     }
 }
 
+/// Fork: a backend chosen at the agent's first call, not when the client
+/// starts the server. A client such as an IDE starts `concat --mcp` with
+/// itself, often long before the person opens Concat; chosen then, it
+/// stayed headless and never saw the window opened since.
+pub struct Deferred {
+    mode: Mode,
+    chosen: Option<Box<dyn Backend>>,
+}
+
+impl Deferred {
+    /// Nothing chosen yet; `mode` decides at the first call.
+    pub fn new(mode: Mode) -> Deferred {
+        Deferred { mode, chosen: None }
+    }
+}
+
+impl Backend for Deferred {
+    fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+        // Working headless while a window runs - opened since the choice
+        // was made, or one that said "Not now": a project opened from here
+        // on goes to the window if it serves, and the window is asked
+        // again if it does not. Only at an open, where switching leaves
+        // nothing in hand unsaved.
+        if self.mode == Mode::Auto
+            && matches!(request, Request::ProjectOpen { .. } | Request::ProjectCreate { .. })
+            && self
+                .chosen
+                .as_ref()
+                .is_some_and(|chosen| chosen.describe()["mode"] == "headless")
+        {
+            let found: Option<Box<dyn Backend>> = match Window::find() {
+                Ok(window) => Some(Box::new(window)),
+                Err(_) => crate::knocking::Knocking::if_window_runs()
+                    .map(|knocking| Box::new(knocking) as Box<dyn Backend>),
+            };
+            if let Some(found) = found {
+                if let Some(mut headless) = self.chosen.take() {
+                    headless.finish();
+                }
+                eprintln!("concat mcp: a window runs now; going through it");
+                self.chosen = Some(found);
+            }
+        }
+        if self.chosen.is_none() {
+            let backend = open(self.mode).map_err(ApiError::failed)?;
+            eprintln!("concat mcp: serving through {}", backend.describe());
+            self.chosen = Some(backend);
+        }
+        self.chosen.as_mut().expect("chosen above").call(request)
+    }
+
+    fn describe(&self) -> Value {
+        match &self.chosen {
+            Some(chosen) => chosen.describe(),
+            None => serde_json::json!({ "mode": "undecided" }),
+        }
+    }
+
+    fn finish(&mut self) {
+        if let Some(chosen) = self.chosen.as_mut() {
+            chosen.finish();
+        }
+    }
+}
+
 /// Where the window's server is, and its token: the environment's if it
 /// names them, the window's listing otherwise.
 fn locate() -> Result<(SocketAddr, String), String> {
@@ -124,6 +189,14 @@ fn locate() -> Result<(SocketAddr, String), String> {
     }
 }
 
+/// Fork: the token the window lists for its server at `address`, when it
+/// lists that one.
+fn listed_token(address: SocketAddr) -> Option<String> {
+    let dirs = AppDirs::locate().ok()?;
+    let listing = discovery::read(&discovery::path_in(&dirs.config)).ok()??;
+    (listing.address == address).then_some(listing.token)
+}
+
 /// The window's server, over a connection that is reopened once if it
 /// drops - the window restarted its server, say.
 pub struct Window {
@@ -134,6 +207,15 @@ impl Window {
     /// Connects to the window's server.
     pub fn find() -> Result<Window, String> {
         let (address, token) = locate()?;
+        // Fork: a client's config keeps the token it was set up with, and
+        // the window may serve with a newer one, which it lists. The listed
+        // one goes first: each wrong token makes the server deaf to this
+        // machine for longer.
+        if let Some(listed) = listed_token(address).filter(|listed| *listed != token)
+            && let Ok(client) = Client::connect(address, &listed, PATIENCE)
+        {
+            return Ok(Window { client });
+        }
         let client = Client::connect(address, &token, PATIENCE)
             .map_err(|error| format!("{error} (if the window has closed, its listing is stale)"))?;
         Ok(Window { client })

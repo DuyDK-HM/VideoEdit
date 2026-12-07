@@ -32,6 +32,8 @@
 pub mod agent_steps;
 #[cfg(feature = "schema")]
 mod contract;
+// Fork: the export sheet's saved defaults, for an agent's export.
+mod export_defaults;
 pub mod fork;
 mod job;
 pub mod message;
@@ -60,6 +62,7 @@ use concat_host::templates::{self, SlotFill};
 use concat_host::{ProjectInfo, Session, Titles, lock, media, projects};
 use concat_project::Command;
 use concat_project::model::VideoSettings;
+use export_defaults::{saved_export_defaults, with_saved_defaults};
 
 pub use message::{
     API_VERSION, ApiError, Dirs, Done, ErrorCode, Event, ExportSpec, Fill, JobState, JobStatus,
@@ -852,7 +855,12 @@ impl Api {
     /// painted here and rejoining the clip list as stills.
     pub fn export(&mut self, path: &str, spec: &ExportSpec) -> Result<Started, ApiError> {
         self.writable(&spec.output)?;
+        // Fork: what the request leaves out, the export sheet's saved
+        // defaults fill, so an agent's export comes out as the person's.
+        let saved = saved_export_defaults(&self.dirs.config);
         let session = self.session(path)?;
+        let timeline = session.settings();
+        let spec = &with_saved_defaults(spec, &saved, (timeline.width, timeline.height));
         if session.project().active().clips.is_empty() {
             return Err(ApiError::new(
                 ErrorCode::Refused,

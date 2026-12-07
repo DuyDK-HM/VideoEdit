@@ -442,3 +442,54 @@ fn through_a_running_server_the_agent_shares_its_api() {
     drop(other);
     server.stop();
 }
+
+/// Fork: a client's config keeps the token it was set up with; the window's
+/// listing has the one it serves with now.
+#[test]
+fn a_stale_token_for_the_listed_window_is_replaced_by_the_listed_one() {
+    use concat_api::{Api, AppDirs};
+    use concat_server::discovery::{self, Listing};
+    let scratch = tempfile::tempdir().expect("scratch");
+    let home = scratch.path().to_path_buf();
+    let dirs = AppDirs {
+        config: home.join("server-config"),
+        data: home.join("server-data"),
+    };
+    let server = concat_server::Server::start(
+        concat_server::Config {
+            json: Some("127.0.0.1:0".parse().expect("an address")),
+            roots: vec![home.clone()],
+            ..concat_server::Config::default()
+        },
+        move |events| Ok(Api::with_dirs(dirs, events)),
+    )
+    .expect("a server");
+    let address = server.json_addr().expect("listening");
+
+    // Where an agent with this home looks for the listing.
+    let mut agent = Agent::spawn(&home, "headless", &[]);
+    let version = agent.tool("concat_version", json!({}));
+    let config = version["structuredContent"]["dirs"]["config"]
+        .as_str()
+        .expect("a config folder")
+        .to_owned();
+    agent.end();
+    discovery::write(
+        &discovery::path_in(Path::new(&config)),
+        &Listing::new(address, server.token()),
+    )
+    .expect("lists");
+
+    let mut agent = Agent::spawn(
+        &home,
+        "window",
+        &[
+            ("CONCAT_API_ADDRESS", address.to_string()),
+            ("CONCAT_API_TOKEN", "a token from before, 7f3Q".to_owned()),
+        ],
+    );
+    let version = agent.tool("concat_version", json!({}));
+    assert_eq!(version["structuredContent"]["mcp"]["mode"], "window");
+    agent.end();
+    server.stop();
+}

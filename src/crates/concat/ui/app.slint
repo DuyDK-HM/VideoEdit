@@ -402,6 +402,10 @@ export component App inherits Window {
     callback export-ten-bit-changed(on: bool);
     callback export-hdr-changed(on: bool);
     callback export-bitrate-changed(mbps: float);
+    callback export-resolution-changed(index: int);
+    callback export-quality-changed(on: bool);
+    callback export-crf-changed(value: float);
+    callback export-save-defaults();
     callback export-start();
     callback export-cancel();
     callback export-reveal();
@@ -1053,6 +1057,10 @@ export component App inherits Window {
         ten-bit-changed(on) => { root.export-ten-bit-changed(on); }
         hdr-changed(on) => { root.export-hdr-changed(on); }
         bitrate-changed(mbps) => { root.export-bitrate-changed(mbps); }
+        resolution-changed(index) => { root.export-resolution-changed(index); }
+        quality-changed(on) => { root.export-quality-changed(on); }
+        crf-changed(value) => { root.export-crf-changed(value); }
+        save-defaults => { root.export-save-defaults(); }
         begin => { root.export-start(); }
         cancel => { root.export-cancel(); }
         reveal => { root.export-reveal(); }

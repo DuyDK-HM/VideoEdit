@@ -66,6 +66,9 @@ export struct ExportData {
     /// sets its rate.
     rate-controlled: bool,
     ten-bit: bool,
+    /// Fork: written at a constant quality, `crf`, rather than a bitrate.
+    quality: bool,
+    crf: float,
     /// The timeline is HDR, so the file can be written HDR or SDR.
     hdr-timeline: bool,
     /// It is being written HDR: ten bits, HEVC or AV1.
@@ -302,23 +305,21 @@ component OutputSection inherits DialogSection {
     callback codec-changed(index: int);
     callback ten-bit-changed(on: bool);
     callback hdr-changed(on: bool);
+    callback resolution-changed(index: int);
+    callback quality-changed(on: bool);
+    callback crf-changed(value: float);
+    callback save-defaults();
 
     title: I18n.t("export.output");
 
+    // Fork: the timeline's own size or smaller - a 4K edit can go out at
+    // 1080 for TikTok. The pane refuses a rung above the timeline's.
     DialogRow {
         label: I18n.t("export.resolution");
-        // The timeline's own size, which is the size it exports at: a
-        // 9:16 edit is 1080 × 1920. A fact, not a choice.
-        // https://github.com/jub0t/Concat/issues/109
-        HorizontalLayout {
-            alignment: end;
-            Text {
-                text: root.data.resolutions[root.data.resolution];
-                color: Theme.fg;
-                font-family: Theme.font-technical;
-                font-size: Theme.fs;
-                vertical-alignment: center;
-            }
+        Select {
+            current: root.data.resolution;
+            options: root.data.resolutions;
+            changed(index) => { root.resolution-changed(index); }
         }
     }
 
@@ -390,7 +391,35 @@ component OutputSection inherits DialogSection {
     // recommendation, which every platform takes) until it is dragged,
     // stepped or typed to another. The encoder keeps to it as an average,
     // so the size on the Export button is the size written.
+    // Fork: a bitrate the size is known by, or a quality (CRF) the
+    // encoder keeps to whatever the bitrate.
     if root.data.rate-controlled: DialogRow {
+        label: I18n.t("export.rateControl");
+        Select {
+            current: root.data.quality ? 1 : 0;
+            options: [I18n.t("export.bitrate"), I18n.t("export.qualityCrf")];
+            changed(index) => { root.quality-changed(index == 1); }
+        }
+    }
+
+    if root.data.rate-controlled && root.data.quality: DialogRow {
+        label: "CRF";
+        HorizontalLayout {
+            alignment: end;
+            NumberField {
+                width: 120px;
+                value: root.data.crf;
+                minimum: 0;
+                maximum: 51;
+                step: 1;
+                precision: 0;
+                px-per-step: 8px;
+                changed(value) => { root.crf-changed(value); }
+            }
+        }
+    }
+
+    if root.data.rate-controlled && !root.data.quality: DialogRow {
         label: I18n.t("export.bitrate");
         HorizontalLayout {
             alignment: end;
@@ -421,6 +450,17 @@ component OutputSection inherits DialogSection {
                     checked: root.data.ten-bit;
                     toggled(on) => { root.ten-bit-changed(on); }
                 }
+            }
+        }
+    }
+
+    // Fork: what the sheet opens on next time, for every project.
+    DialogRow {
+        HorizontalLayout {
+            alignment: end;
+            Button {
+                label: I18n.t("export.saveAsDefault");
+                clicked => { root.save-defaults(); }
             }
         }
     }
@@ -607,6 +647,10 @@ export component ExportDialog inherits Rectangle {
     callback ten-bit-changed(on: bool);
     callback hdr-changed(on: bool);
     callback bitrate-changed(mbps: float);
+    callback resolution-changed(index: int);
+    callback quality-changed(on: bool);
+    callback crf-changed(value: float);
+    callback save-defaults();
     callback begin();
     callback cancel();
     callback reveal();
@@ -743,6 +787,10 @@ export component ExportDialog inherits Rectangle {
                             codec-changed(index) => { root.codec-changed(index); }
                             ten-bit-changed(on) => { root.ten-bit-changed(on); }
                             hdr-changed(on) => { root.hdr-changed(on); }
+                            resolution-changed(index) => { root.resolution-changed(index); }
+                            quality-changed(on) => { root.quality-changed(on); }
+                            crf-changed(value) => { root.crf-changed(value); }
+                            save-defaults => { root.save-defaults(); }
                         }
                     }
 
@@ -783,6 +831,10 @@ export component ExportDialog inherits Rectangle {
                                 codec-changed(index) => { root.codec-changed(index); }
                                 ten-bit-changed(on) => { root.ten-bit-changed(on); }
                                 hdr-changed(on) => { root.hdr-changed(on); }
+                                resolution-changed(index) => { root.resolution-changed(index); }
+                                quality-changed(on) => { root.quality-changed(on); }
+                                crf-changed(value) => { root.crf-changed(value); }
+                                save-defaults => { root.save-defaults(); }
                             }
                         }
                     }
@@ -818,6 +870,10 @@ export component ExportDialog inherits Rectangle {
                                 codec-changed(index) => { root.codec-changed(index); }
                                 ten-bit-changed(on) => { root.ten-bit-changed(on); }
                                 hdr-changed(on) => { root.hdr-changed(on); }
+                                resolution-changed(index) => { root.resolution-changed(index); }
+                                quality-changed(on) => { root.quality-changed(on); }
+                                crf-changed(value) => { root.crf-changed(value); }
+                                save-defaults => { root.save-defaults(); }
                             }
                         }
 

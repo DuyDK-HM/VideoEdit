@@ -212,6 +212,10 @@ pub struct Preferences {
     /// How the voiceover panel was last set up.
     #[serde(default)]
     pub voiceover: VoiceoverPrefs,
+    /// Fork: what the export sheet opens on, kept by its "Save as
+    /// default". None opens on the house defaults
+    /// (`panes::export::house_defaults`).
+    pub export: Option<ExportPrefs>,
     /// Settings > General's "Remember layout": the next launch opens with
     /// the panels where this one left them, and the window at its size.
     /// `None` is on; read it through [`Preferences::remembers_layout`].
@@ -269,6 +273,29 @@ impl std::fmt::Debug for OnDisk {
             .field("unread", &seen.unread)
             .finish()
     }
+}
+
+/// Fork: the export sheet's saved defaults. Read by the window's sheet and
+/// by `concat --mcp`, which fills an agent's export from them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ExportPrefs {
+    /// Where files go; a folder no longer there is ignored.
+    pub folder: Option<String>,
+    /// The short side: 1080 writes a 9:16 edit at 1080 x 1920. Never
+    /// above the timeline's own; None is the timeline's.
+    pub short_side: Option<u32>,
+    /// The codec by its label ("H.264", "HEVC", ...).
+    pub codec: Option<String>,
+    /// An HDR timeline written tone-mapped to SDR.
+    pub sdr: bool,
+    pub ten_bit: bool,
+    /// Constant quality at this CRF; None writes at a bitrate.
+    pub crf: Option<u8>,
+    /// The encoder preset with `crf` ("slow", "medium", ...).
+    pub preset: Option<String>,
+    /// A typed bitrate in kbps, when not at a CRF; None is recommended.
+    pub bitrate_kbps: Option<u32>,
 }
 
 /// The voiceover panel's choices, kept from one take to the next and one

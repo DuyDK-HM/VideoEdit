@@ -22,6 +22,7 @@ use crate::host::{on_ui, spawn_export};
 use crate::i18n::{self, t, tf};
 use crate::panes::Msg;
 use crate::platform;
+use crate::prefs::ExportPrefs;
 use crate::studio::{AUDIO_BPS, EXPORT_CRF, EXPORT_SHORT_SIDES, RATES, Studio, home_folder};
 use crate::ui::{ExportData, ExportPhase};
 use slint::{ModelRc, SharedString, VecModel};
@@ -41,6 +42,14 @@ pub enum ExportMsg {
     HdrChanged(bool),
     /// The target bitrate field, in Mbps: the bitrate becomes a custom one.
     BitrateChanged(f32),
+    /// Fork: a rung of the resolution ladder, at or under the timeline's.
+    ResolutionChanged(i32),
+    /// Fork: constant quality (a CRF) rather than a bitrate.
+    QualityChanged(bool),
+    /// Fork: the CRF field.
+    CrfChanged(f32),
+    /// Fork: keep the sheet's choices as what it opens on.
+    SaveDefaults,
     /// Back to the form after a finished or failed render.
     Again,
     /// Pick the destination folder.
@@ -84,6 +93,10 @@ pub struct ExportPane {
     pub sdr: bool,
     /// The typed bitrate in kbps, the one written when `custom`.
     pub bitrate: u32,
+    /// Fork: written at constant quality `crf` with `preset`, not a bitrate.
+    pub quality: bool,
+    pub crf: u8,
+    pub preset: String,
     pub phase: ExportPhase,
     pub progress: f32,
     pub stage: String,
@@ -114,6 +127,9 @@ impl Default for ExportPane {
             ten_bit: false,
             sdr: false,
             bitrate: 8000,
+            quality: false,
+            crf: HOUSE_CRF,
+            preset: HOUSE_PRESET.into(),
             phase: ExportPhase::Idle,
             progress: 0.0,
             stage: String::new(),
@@ -139,6 +155,7 @@ impl ExportPane {
                 // and its own rate, first on the rate list.
                 self.resolution = Self::own_rung(studio);
                 self.rate = 0;
+                self.apply_defaults(studio);
                 self.follow_canvas(studio);
             }
             ExportMsg::Close => self.open = false,
@@ -161,6 +178,24 @@ impl ExportPane {
                     self.bitrate = ((mbps * 1000.0).round() as u32).clamp(500, 400_000);
                     self.custom = true;
                 }
+            }
+            ExportMsg::ResolutionChanged(index) => {
+                // Down from the timeline's size, never up: a larger frame
+                // is the same picture made softer and bigger.
+                let own = Self::own_rung(studio);
+                let last = Self::ladder(studio).len() - 1;
+                self.resolution = (index.max(0) as usize).clamp(own, last);
+            }
+            ExportMsg::QualityChanged(on) => self.quality = on,
+            ExportMsg::CrfChanged(value) => {
+                if value.is_finite() {
+                    self.crf = value.round().clamp(0.0, 51.0) as u8;
+                }
+            }
+            ExportMsg::SaveDefaults => {
+                studio.prefs.export = Some(self.defaults(studio));
+                studio.prefs.save(&studio.host.dirs);
+                studio.notify(&t("export.defaultsSaved"), false);
             }
             ExportMsg::Again => {
                 self.phase = ExportPhase::Idle;
@@ -375,6 +410,56 @@ impl ExportPane {
         (video + AUDIO_BPS) * studio.duration().max(1.0) / 8.0
     }
 
+    /// Fork: the saved defaults, or the house ones, put on the sheet as it
+    /// opens. What this device or this timeline cannot take is left as it
+    /// was: a folder gone, a codec not writable, a size above the edit's.
+    fn apply_defaults(&mut self, studio: &Studio) {
+        use concat_media::VideoCodec;
+        let saved = studio.prefs.export.clone().unwrap_or_else(house_defaults);
+        if let Some(folder) = saved.folder.filter(|f| std::path::Path::new(f).is_dir()) {
+            self.folder = folder;
+        }
+        if let Some(short) = saved.short_side {
+            let own = Self::own_rung(studio);
+            if let Some(rung) = Self::ladder(studio).iter().position(|r| *r == short) {
+                self.resolution = rung.max(own);
+            }
+        }
+        if let Some(index) = saved
+            .codec
+            .and_then(|label| VideoCodec::ALL.iter().position(|c| c.label() == label))
+            .filter(|index| writable(VideoCodec::ALL[*index]))
+        {
+            self.codec = index;
+        }
+        self.sdr = saved.sdr;
+        self.ten_bit = saved.ten_bit;
+        self.quality = saved.crf.is_some();
+        self.crf = saved.crf.unwrap_or(HOUSE_CRF);
+        self.preset = saved.preset.unwrap_or_else(|| HOUSE_PRESET.into());
+        self.custom = saved.bitrate_kbps.is_some() && !self.quality;
+        if let Some(kbps) = saved.bitrate_kbps {
+            self.bitrate = kbps;
+        }
+    }
+
+    /// Fork: the sheet's choices as defaults to open on.
+    fn defaults(&self, studio: &Studio) -> ExportPrefs {
+        use concat_media::VideoCodec;
+        let ladder = Self::ladder(studio);
+        let codec = VideoCodec::ALL[self.codec.min(VideoCodec::ALL.len() - 1)];
+        ExportPrefs {
+            folder: Some(self.folder.clone()),
+            short_side: Some(ladder[self.resolution.min(ladder.len() - 1)]),
+            codec: Some(codec.label().to_owned()),
+            sdr: self.sdr,
+            ten_bit: self.ten_bit,
+            crf: self.quality.then_some(self.crf),
+            preset: self.quality.then(|| self.preset.clone()),
+            bitrate_kbps: (self.custom && !self.quality).then_some(self.bitrate),
+        }
+    }
+
     /// The codec a sheet opens on follows the canvas (#456): a timeline
     /// that lets something show through opens on ProRes 4444, which every
     /// editor takes with its alpha (VP9 where ProRes cannot be written),
@@ -488,15 +573,25 @@ impl ExportPane {
         let Some(session) = studio.session.as_ref() else {
             return;
         };
+        // Fork: at a CRF the encoder keeps the quality and picks the
+        // bitrate; otherwise the bitrate is kept, and the CRF is only what
+        // the encoder falls back on were it ever not given one.
+        let quality = self.quality && self.codec(studio).rate_controlled();
         let spec = ExportSpec {
             output: output.clone(),
-            // Unused at an average bitrate; the quality the encoder falls
-            // back on were it ever not given one.
-            crf: EXPORT_CRF,
-            preset: "veryfast".into(),
+            crf: if quality { self.crf } else { EXPORT_CRF },
+            preset: if quality {
+                self.preset.clone()
+            } else {
+                "veryfast".into()
+            },
             codec: self.codec(studio),
             ten_bit: self.deep(studio),
-            rate_mode: concat_media::RateMode::Average,
+            rate_mode: if quality {
+                concat_media::RateMode::Vbr
+            } else {
+                concat_media::RateMode::Average
+            },
             bitrate_kbps: self.target_kbps(studio),
             // Video range, what every player and every platform expects.
             color_range: ColorRange::Limited,
@@ -677,6 +772,8 @@ impl ExportPane {
             }
             .into(),
             target: self.target_kbps(studio) as f32 / 1000.0,
+            quality: self.quality,
+            crf: self.crf as f32,
             encoding: {
                 // "HEVC 10-bit · hardware": the standard, the depth when it
                 // is the deeper one, and whether the platform's own encoder
@@ -722,6 +819,27 @@ impl ExportPane {
             done_size: bytes(self.size_bytes(studio)).into(),
             empty: clips == 0,
         }
+    }
+}
+
+/// Fork: the quality the house exports at for TikTok - H.264 at CRF 18,
+/// preset slow, about 15-25 Mbps at 1080p60.
+const HOUSE_CRF: u8 = 18;
+const HOUSE_PRESET: &str = "slow";
+
+/// Fork: what the sheet opens on before anything is saved: 1080 on the
+/// short side, H.264 at CRF 18 slow, SDR, into the house output folder
+/// when this machine has it.
+pub fn house_defaults() -> ExportPrefs {
+    ExportPrefs {
+        folder: Some(r"F:\Picture\RRMM\Output".to_owned()),
+        short_side: Some(1080),
+        codec: Some(concat_media::VideoCodec::H264.label().to_owned()),
+        sdr: true,
+        ten_bit: false,
+        crf: Some(HOUSE_CRF),
+        preset: Some(HOUSE_PRESET.to_owned()),
+        bitrate_kbps: None,
     }
 }
 
